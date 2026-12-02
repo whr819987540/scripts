@@ -19,7 +19,7 @@
 2. 弹一条测试 toast，应看到标题为「测试 · cc_notify」的通知。
 
    ```powershell
-   $json = '{"title":"测试 · cc_notify","lines":["本机 · 手动测试","看到这条说明 toast 正常"],"tag":"manual-test","sound":true,"persist":true}'
+   $json = '{"title":"测试 · cc_notify","lines":["本机 · 手动测试","看到这条说明 toast 正常"],"tag":"manual-test","sound":false,"persist":true}'
    $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($json))
    powershell.exe -NoProfile -ExecutionPolicy Bypass -File $ps1 -Payload $b64
    ```

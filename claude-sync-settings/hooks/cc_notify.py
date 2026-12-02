@@ -5,12 +5,16 @@ One script serves every event; the event comes from the payload's hook_event_nam
   Stop              turn done; notify when it ran >= stop_min_seconds (counted from your last own
                     prompt, read from the transcript), otherwise keep the reply for the idle_prompt
                     that Claude Code fires ~60s later if you stay away. Quiet while background
-                    subagents launched by this session have not handed back yet: each hand-back
-                    starts a turn of its own, and only the turn after the last one is the real end
+                    work started since your last own prompt is still in flight (shells, subagents,
+                    monitors, workflows, scheduled wake-ups; Claude Code lists them in the Stop
+                    payload): each one ending starts a turn of its own, and only the turn after the
+                    last one is the real end. When nothing has woken the session bg_remind_minutes
+                    later, one soft reminder goes out, so a dev server or a hung watcher cannot
+                    keep the session silent forever
   StopFailure       turn ended on an API error; always notify
   Notification      permission_prompt / idle_prompt / MCP elicitation / agent view; idle_prompt only
                     follows a short Stop that stayed quiet, so a fresh or just-resumed session that
-                    has not run a turn yet, or one waiting on its subagents, does not ask for input
+                    has not run a turn yet, or one waiting on background work, does not ask for input
   PreToolUse        AskUserQuestion / ExitPlanMode: Claude is about to wait on you
   PostToolUse       (async) you answered: take this session's toast off the screen
   SessionEnd        delete this session's state and toast, plus state older than 7 days
@@ -29,7 +33,8 @@ edits apply to the next event without restarting Claude Code):
   ntfy    push through an ntfy server to phone, browser or other machines; off while topic is empty.
           ntfy.mode: always | away (only once this PC has had no keyboard / mouse input for
           away_minutes; on non-Windows hosts away acts as always) | off. Needs-you alerts go out
-          at ntfy.priority, finished turns at ntfy.priority_done.
+          at ntfy.priority, finished turns at ntfy.priority_done, the soft reminder at
+          ntfy.priority_remind.
 
 Phone switch without editing the config (the ccphone wrapper runs `cc_notify.py phone ...`):
   phone on|off|away [30m|2h|1d]   override ntfy.mode, for a while or until the next switch
@@ -56,7 +61,9 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONFIG_PATH = os.path.join(HERE, "cc_notify.json")
 TOAST_SCRIPT = os.path.join(HERE, "cc_notify_toast.ps1")
+POPUP_SCRIPT = os.path.join(HERE, "cc_notify_popup.py")
 STATE_DIR = os.path.join(os.path.expanduser("~"), ".claude", "state", "cc-notify")
+POPUP_CARDS_DIR = os.path.join(STATE_DIR, "popup_cards")
 LOG_PATH = os.path.join(STATE_DIR, "cc_notify.log")
 PHONE_PATH = os.path.join(STATE_DIR, "phone.json")  # {mode, until} written by `phone on|off|away`
 # while this file exists, every event received is logged too, not only the alerts sent
@@ -70,11 +77,17 @@ DEFAULTS = {
     "bell": True,
     "osc777": False,
     "toast": True,
+    "toast_backend": "toast",
     "toast_sound": True,
     "toast_persist": True,
     "stop_min_seconds": 20,
-    # a subagent that has not handed back counts as still running while its transcript was written
-    # within this many minutes; past that it is taken as dead, so a lost one cannot mute Stop forever
+    # a Stop that stayed quiet for background work earns one soft reminder (silent toast that does
+    # not stay on screen, low-priority push) when nothing has woken the session this many minutes
+    # later; 0 = never remind
+    "bg_remind_minutes": 30,
+    # only for a Claude Code too old to list background work in the Stop payload: a subagent that has
+    # not handed back counts as still running while its transcript was written within this many
+    # minutes; past that it is taken as dead, so a lost one cannot mute Stop forever
     "bg_alive_minutes": 30,
     "machine": "",  # name shown for this machine; empty = hostname
     "ntfy": {
@@ -86,6 +99,7 @@ DEFAULTS = {
         "proxy": "",  # "" = env / Windows system proxy, "none" = direct, or e.g. "http://127.0.0.1:7890"
         "priority": 4,  # high: Android pops it over the screen
         "priority_done": 3,  # default: sound + vibration, no pop-over
+        "priority_remind": 2,  # low: no sound, no vibration
         "detail": True,  # False: leave the reply / question text out of the push
     },
 }
@@ -315,6 +329,49 @@ def transcript_facts(transcript, now, alive_seconds):
     return human, pending
 
 
+def task_label(task):
+    kind = str(task.get("type") or "task")
+    what = (task.get("description") or task.get("command") or task.get("name") or task.get("agent_type")
+            or task.get("tool") or "")
+    return oneline(f"{kind}: {what}" if what else kind, 60)
+
+
+def waiting_on(p, st, human, pending, now):
+    """{key: label} of the background work that will wake this session by itself; empty when this
+    Stop is the real end of the work you asked for.
+
+    Claude Code puts what is in flight into the Stop payload: background_tasks (shells, including
+    commands that timed out into the background, subagents, monitors, workflows, MCP tasks) and
+    session_crons (ScheduleWakeup, CronCreate, /loop). It comes from the live task list, so nothing
+    left over from an earlier run of a resumed session is in it. Only work first seen at a Stop
+    after your last own prompt counts: a dev server from an earlier request is still listed, but
+    you know about it, and it must not mute every later turn. st["bg_seen"] keeps the time of that
+    first Stop for each item still in flight.
+
+    A payload without background_tasks comes from an older Claude Code: fall back to the subagents
+    found in the transcript.
+    """
+    tasks, crons = p.get("background_tasks"), p.get("session_crons")
+    if not isinstance(tasks, list):
+        st.pop("bg_seen", None)
+        return {aid: "subagent" for aid in pending}
+    flight = {}
+    for task in tasks:
+        if isinstance(task, dict) and task.get("id"):
+            flight[str(task["id"])] = task_label(task)
+    for cron in crons if isinstance(crons, list) else []:
+        if isinstance(cron, dict) and cron.get("id"):
+            what = cron.get("prompt") or cron.get("schedule") or ""
+            flight["cron:" + str(cron["id"])] = oneline(f"定时唤醒: {what}", 60)
+    old = st.get("bg_seen") or {}
+    seen = {key: old.get(key, now) for key in flight}
+    if seen:
+        st["bg_seen"] = seen
+    else:
+        st.pop("bg_seen", None)
+    return {key: flight[key] for key, first in seen.items() if human is None or first >= human}
+
+
 def machine_name(cfg):
     return cfg.get("machine") or os.environ.get("COMPUTERNAME") or socket.gethostname()
 
@@ -331,7 +388,14 @@ def terminal_label():
 def build(event, p, st, cfg, now):
     """(headline, detail) to announce, or None to stay quiet. Updates the session state st."""
     if event == "UserPromptSubmit":
-        st.update(turn_start=now, stop_notified=False, last_reply="", awaiting=False)
+        # a background task that ends wakes the session with its notification as the prompt; that is
+        # not you asking, so the clock of your own request keeps running (it matters when the
+        # transcript does not mark your prompts, as in headless runs)
+        woken = str(p.get("prompt") or "").lstrip().startswith("<task-notification>")
+        if woken and st.get("turn_start"):
+            st.update(stop_notified=False, awaiting=False)
+        else:
+            st.update(turn_start=now, stop_notified=False, last_reply="", awaiting=False)
         return None
 
     if event == "Stop":
@@ -344,9 +408,16 @@ def build(event, p, st, cfg, now):
         took = now - start if start else None
         st["last_reply"] = reply
         st["awaiting"] = False
-        if pending:  # subagents still out: Claude carries on by itself when they hand back
-            if os.path.exists(DEBUG_FLAG):
-                log(f"Stop {str(p.get('session_id'))[:8]} quiet, {len(pending)} subagent(s) pending")
+        st.pop("quiet", None)
+        waiting = waiting_on(p, st, human, pending, now)
+        if waiting:  # Claude carries on by itself when they end; main() arms the reminder
+            labels = list(waiting.values())
+            on = labels[0] + (f"（共 {len(labels)} 项）" if len(labels) > 1 else "")
+            # a scheduled wake-up fires at a set time by itself; only tasks can hang or never end
+            tasks = any(not key.startswith("cron:") for key in waiting)
+            remind = float(cfg.get("bg_remind_minutes") or 0) * 60 if tasks else 0
+            st["quiet"] = {"at": now, "on": on, "remind": remind}
+            log(f"Stop {str(p.get('session_id'))[:8]} quiet, waiting on {on}")
             return None
         if took is not None and took < cfg["stop_min_seconds"]:
             st["awaiting"] = True  # left for idle_prompt, in case you walk away
@@ -393,7 +464,7 @@ def build(event, p, st, cfg, now):
 def spawn(args):
     """Start a child that outlives the hook and holds none of its pipes."""
     kw = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
-    if os.name != "nt":
+    if sys.platform != "win32":  # not os.name: cc_notify_remote.py swaps os for a stand-in named "nt"
         subprocess.Popen(args, start_new_session=True, **kw)
         return
     flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
@@ -403,10 +474,32 @@ def spawn(args):
         subprocess.Popen(args, creationflags=flags, **kw)
 
 
+# cc_notify_remote.py replaces spawn() with its phone-push route, which drops everything else;
+# the reminder child has to start for real
+_spawn = spawn
+
+
+def clear_popup_card(tag):
+    safe = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in str(tag or "default"))[:80] or "default"
+    try:
+        os.remove(os.path.join(POPUP_CARDS_DIR, f"{safe}.json"))
+    except OSError:
+        pass
+
+
 def spawn_toast(payload):
-    if os.name == "nt":
-        spawn(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-               "-WindowStyle", "Hidden", "-File", TOAST_SCRIPT, "-Payload", b64(payload)])
+    if os.name != "nt":
+        return
+    backend = str(load_config().get("toast_backend") or "toast").lower()
+    if payload.get("clear"):
+        clear_popup_card(payload.get("tag"))
+        if backend == "popup":
+            return
+    if backend == "popup":
+        spawn([sys.executable, "-I", POPUP_SCRIPT, "--payload", b64(payload)])
+        return
+    spawn(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+           "-WindowStyle", "Hidden", "-File", TOAST_SCRIPT, "-Payload", b64(payload)])
 
 
 def b64(obj):
@@ -496,7 +589,59 @@ def send_ntfy(note, cfg):
         return json.loads(resp.read().decode("utf-8") or "{}")
 
 
+def announce(p, sid, st, cfg, now, label, headline, detail, kind):
+    """Send one alert on every enabled channel; returns the terminal sequence for the hook's stdout.
+    kind: "need" (Claude waits on you), "done" (the turn finished) or "remind" (soft: silent toast
+    that does not stay on screen, low-priority push)."""
+    project = os.path.basename(os.path.normpath(p.get("cwd") or "")) or "?"
+    title = oneline(session_title(p.get("transcript_path")), 60) or project
+    where = " · ".join(x for x in (machine_name(cfg), project, terminal_label()) if x)
+    priority = {"done": "priority_done", "remind": "priority_remind"}.get(kind, "priority")
+    note = {"headline": headline, "title": title, "where": where, "detail": detail,
+            "priority": cfg["ntfy"].get(priority)}
+    push = phone_wanted(cfg, now)
+    log(f"{label} {sid[:8]} {headline} | {title} | {detail[:60]}{' | 📱' if push else ''}")
+
+    seq = ""
+    if cfg.get("osc777"):
+        seq += f"\x1b]777;notify;{osc_text(headline + ' · ' + title)};{osc_text(where + ' — ' + detail)}\x07"
+    if cfg.get("bell"):
+        seq += "\x07"
+    if cfg.get("toast") and os.name == "nt":
+        loud = kind != "remind"
+        spawn_toast({"title": f"{headline} · {title}", "lines": [where, detail], "tag": sid[:64],
+                     "sound": loud and bool(cfg.get("toast_sound")),
+                     "persist": loud and bool(cfg.get("toast_persist"))})
+        st["toasted"] = True
+    if push:
+        spawn([sys.executable, os.path.abspath(__file__), "--ntfy", b64(note)])
+    return seq
+
+
+def later(job):
+    """The second half of a quiet Stop, run as `--later <b64 job>` in a detached child: sleep, then
+    send the soft reminder unless the session has moved on. Every Stop sets or drops st["quiet"],
+    your prompt and the main session's tool calls drop it, SessionEnd deletes the state: a quiet
+    mark that is still the one this child was started for means nothing has happened since.
+    The child has no terminal, so bell / osc777 are not available to it."""
+    time.sleep(max(0.0, float(job.get("wait") or 0)))
+    sid = str(job["sid"])
+    st = load_state(sid)
+    quiet = (st or {}).get("quiet") or {}
+    if quiet.get("at") != job["at"]:
+        return
+    del st["quiet"]
+    now = time.time()
+    detail = " · ".join(x for x in (f"已等 {fmt_duration(now - job['at'])}", quiet.get("on"),
+                                    st.get("last_reply")) if x)
+    announce(job, sid, st, load_config(), now, "Stop/remind", "⏳ 后台仍在运行", detail, "remind")
+    save_state(sid, st)
+
+
 def main():
+    if sys.argv[1:2] == ["--later"]:  # here, not under __main__: cc_notify_remote.py enters through main()
+        later(json.loads(base64.b64decode(sys.argv[2]).decode("utf-8")))
+        return
     p = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace"))
     event = p.get("hook_event_name", "")
     sid = str(p.get("session_id") or "unknown")
@@ -514,6 +659,10 @@ def main():
     if event == "SessionEnd":
         cleanup(sid, now)
         return
+    # the session is awake again (your prompt, a wake-up, a tool call of its own): call off the reminder
+    if st.get("quiet") and (event in ("UserPromptSubmit", "StopFailure")
+                            or event in ("PreToolUse", "PostToolUse") and not p.get("agent_id")):
+        del st["quiet"]
 
     def persist():  # write only real changes: most PostToolUse hooks change nothing
         if loaded is not None and st != loaded:
@@ -523,31 +672,21 @@ def main():
     built = build(event, p, st, cfg, now)
     if not built:
         persist()
+        quiet = st.get("quiet") or {}
+        if event == "Stop" and quiet.get("remind") and loaded is not None:
+            # re-enter through the script the hook ran (cc_notify_remote.py on a relay machine), so
+            # the reminder leaves through the same exits as every other alert
+            entry = sys.argv[0] if os.path.isfile(sys.argv[0]) else __file__
+            _spawn([sys.executable, os.path.abspath(entry), "--later",
+                    b64({"sid": sid, "at": quiet["at"], "wait": quiet["remind"], "cwd": p.get("cwd"),
+                         "transcript_path": p.get("transcript_path")})])
         return
 
     headline, detail = built
-    project = os.path.basename(os.path.normpath(p.get("cwd") or "")) or "?"
-    title = oneline(session_title(p.get("transcript_path")), 60) or project
-    where = " · ".join(x for x in (machine_name(cfg), project, terminal_label()) if x)
     done = event == "Stop" or p.get("notification_type") == "agent_completed"
-    note = {"headline": headline, "title": title, "where": where, "detail": detail,
-            "priority": cfg["ntfy"].get("priority_done" if done else "priority")}
-    push = phone_wanted(cfg, now)
-    log(f"{event}/{p.get('notification_type') or p.get('tool_name') or '-'} {sid[:8]} {headline} | {title} | "
-        f"{detail[:60]}{' | 📱' if push else ''}")
-
-    seq = ""
-    if cfg.get("osc777"):
-        seq += f"\x1b]777;notify;{osc_text(headline + ' · ' + title)};{osc_text(where + ' — ' + detail)}\x07"
-    if cfg.get("bell"):
-        seq += "\x07"
-    if cfg.get("toast") and os.name == "nt":
-        spawn_toast({"title": f"{headline} · {title}", "lines": [where, detail], "tag": sid[:64],
-                     "sound": bool(cfg.get("toast_sound")), "persist": bool(cfg.get("toast_persist"))})
-        st["toasted"] = True
+    seq = announce(p, sid, st, cfg, now, f"{event}/{p.get('notification_type') or p.get('tool_name') or '-'}",
+                   headline, detail, "done" if done else "need")
     persist()
-    if push:
-        spawn([sys.executable, os.path.abspath(__file__), "--ntfy", b64(note)])
     if seq:
         sys.stdout.reconfigure(encoding="utf-8")
         sys.stdout.write(json.dumps({"terminalSequence": seq}))

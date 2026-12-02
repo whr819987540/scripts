@@ -53,6 +53,7 @@ SHARED_FILES = [
     ("hooks/cc_notify.py", "hooks/cc_notify.py"),
     ("hooks/cc_notify.json", "hooks/cc_notify.json"),
     ("hooks/cc_notify_toast.ps1", "hooks/cc_notify_toast.ps1"),
+    ("hooks/cc_notify_popup.py", "hooks/cc_notify_popup.py"),
 ]
 # 只在本机没有时创建、已有就不再比对的文件：各机器自己填的内容（比如 ntfy topic）不能被仓库版本盖掉
 CREATE_ONLY = {"hooks/cc_notify.json"}

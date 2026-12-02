@@ -6,7 +6,7 @@
 |---|---|
 | `shared-settings.json` | 你选定的配置目录下的 `settings.json` |
 | `statusline.sh` | `~/.claude/statusline.sh` |
-| `hooks/cc_notify.sh`、`cc_notify.py`、`cc_notify.json`、`cc_notify_toast.ps1` | `~/.claude/hooks/` 下同名文件（通知 hook，见 [`hooks/cc_notify.md`](hooks/cc_notify.md)）；`cc_notify.json` 只在本机没有时创建 |
+| `hooks/cc_notify.sh`、`cc_notify.py`、`cc_notify.json`、`cc_notify_toast.ps1`、`cc_notify_popup.py` | `~/.claude/hooks/` 下同名文件（通知 hook，见 [`hooks/cc_notify.md`](hooks/cc_notify.md)）；`cc_notify.json` 只在本机没有时创建 |
 
 开始比对前，脚本列出本机的配置目录让你选一个，每次只改一个：
 

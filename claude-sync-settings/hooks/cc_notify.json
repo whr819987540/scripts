@@ -12,8 +12,11 @@
   // Windows toast 通知，显示机器 / 项目 / 会话（只在运行 Claude Code 的 Windows 机器上弹，其他系统自动忽略）
   "toast": true,
 
+  // 弹窗引擎："toast" = Windows 原生 Toast；"popup" = 自绘轻量无动画弹窗（点击瞬消）
+  "toast_backend": "toast",
+
   // toast 是否带提示音
-  "toast_sound": true,
+  "toast_sound": false,
 
   // true = reminder 型 toast：勿扰模式下也弹出，停在屏幕上直到点「知道了」；
   //        你在该会话里发下一条消息或工具执行完会自动撤掉
@@ -24,8 +27,15 @@
   // 若之后你一直没回来，约 60 秒后的 idle_prompt 会补一条「等你输入」
   "stop_min_seconds": 20,
 
-  // 本会话启动的后台 subagent 还没交回结果时不发「已完成」；
-  // 但其 transcript 超过这么多分钟没更新就视为已死，避免一直静默
+  // 回合结束时，如果你最后一条消息之后启动的后台任务还没结束，就不发「已完成」：
+  // 后台 shell（含超时被转到后台的命令）、subagent、Monitor、workflow、定时唤醒都算。
+  // 它们结束时 Claude 会自己接着干，最后一轮才是真正的完成。
+  // 过了这么多分钟会话仍没被唤醒（dev server 这类不会结束的进程、卡死的任务），补一条轻提醒：
+  // toast 无声且不常驻，手机推送用 ntfy.priority_remind。0 = 不提醒
+  "bg_remind_minutes": 30,
+
+  // 仅用于旧版 Claude Code（Stop 事件里不带 background_tasks）：按 transcript 判断后台 subagent
+  // 是否交回结果；其 transcript 超过这么多分钟没更新就视为已死，避免一直静默
   "bg_alive_minutes": 30,
 
   // 通知里显示的机器名；留空 = 用 hostname（Windows 上是 COMPUTERNAME）
@@ -64,8 +74,11 @@
     // 4 = high，Android 上会弹横幅
     "priority": 4,
 
-    // 「已完成」类推送的优先级；3 = default，有声音和震动但不弹横幅
-    "priority_done": 3,
+    // 「已完成」类推送的优先级；4 = high，Android 上会弹横幅
+    "priority_done": 4,
+
+    // 「后台仍在运行」轻提醒的优先级；2 = low，无声音、无震动
+    "priority_remind": 2,
 
     // true = 推送正文带上回复摘要 / 问题内容
     // false = 只推标题和机器·项目，适合不想让内容经过公共服务器时
