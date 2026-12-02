@@ -51,3 +51,7 @@ $f="$env:TEMP\agy-sync.py"; try { iwr https://raw.githubusercontent.com/whr81998
 | `--timeout 秒` | GitHub 的超时时间，默认 5 秒 |
 | `--config-dir 目录` | 指定配置目录，默认 `~/.gemini/antigravity-cli` |
 | `--base URL或目录` | 改从指定的 URL 前缀或本地目录读取，例如 `python sync.py --dry-run --base .` |
+
+## 维护远端
+
+编辑本目录下的 `shared-settings.json`、`statusline.py`、`title.py` 或 `hooks/` 下的文件后，在 scripts 仓库提交并推送到 [GitHub](https://github.com/whr819987540/scripts) 与 [Gitee](https://gitee.com/hit_whr/scripts)（`origin` 配置双 `pushurl` 后一次 `git push` 同时推送两个远端）。仓库是公开的，不要放入 `ntfy.topic`、token 或本机私有路径。

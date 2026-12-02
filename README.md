@@ -2,6 +2,9 @@
 
 **这个仓库用来存放一些实用的脚本。**
 
+- GitHub：https://github.com/whr819987540/scripts
+- Gitee：https://gitee.com/hit_whr/scripts
+
 ## 目录结构
 
 每个功能一个目录，目录名与 `run.sh` 的命令名一致，脚本和同名的 step-by-step 文档放在一起：
@@ -146,4 +149,13 @@ source <(curl -fsSL https://gitee.com/hit_whr/scripts/raw/main/run.sh) agy-sync
 
 ```bash
 source <(curl -fsSL https://gitee.com/hit_whr/scripts/raw/main/run.sh) help
+```
+
+## 维护与双远端推送
+
+本仓库同时维护在 [GitHub](https://github.com/whr819987540/scripts) 和 [Gitee](https://gitee.com/hit_whr/scripts)。新克隆的机器可以为 `origin` 同时添加两个 `pushurl`，之后一次 `git push` 即可同步推送到两个远端：
+
+```bash
+git remote set-url --add --push origin git@github.com:whr819987540/scripts.git
+git remote set-url --add --push origin git@gitee.com:hit_whr/scripts.git
 ```
