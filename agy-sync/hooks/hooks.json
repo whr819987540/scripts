@@ -1,0 +1,65 @@
+{
+  "sensitive-guard": {
+    "enabled": true,
+    "PreToolUse": [
+      {
+        "matcher": "read_file|view_file|edit_file|write_file|run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{PYTHON}} -I {{AGY_DIR}}/hooks/agy_guard.py",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "agy-notify": {
+    "enabled": true,
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "{{AGY_NOTIFY_CMD}}",
+        "timeout": 10
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "{{AGY_NOTIFY_CMD}}",
+        "timeout": 10
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "ask_question",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{AGY_NOTIFY_CMD}}",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "ask_question",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{AGY_NOTIFY_CMD}}",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "{{AGY_NOTIFY_CMD}}",
+        "timeout": 10
+      }
+    ]
+  }
+}

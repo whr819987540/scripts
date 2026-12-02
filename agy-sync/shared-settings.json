@@ -1,0 +1,33 @@
+{
+  "altScreenMode": "always",
+  "colorScheme": "light",
+  "model": "Gemini 4 Neon (High)",
+  "permissions": {
+    "deny": [
+      "read_file({{HOME}}/.claude/.credentials.json)",
+      "read_file({{HOME}}/.bash_history)",
+      "read_file({{HOME}}/.zsh_history)",
+      "read_file({{HOME}}/.python_history)",
+      "read_file({{HOME}}/AppData/Roaming/Microsoft/Windows/PowerShell/PSReadLine/ConsoleHost_history.txt)",
+      "command(sudo)",
+      "command(rm -rf /)",
+      "command(regex:rm -[a-zA-Z]*r[a-zA-Z]*f[a-zA-Z]* /)",
+      "command(regex:rm -[a-zA-Z]*f[a-zA-Z]*r[a-zA-Z]* /)"
+    ]
+  },
+  "showThinking": true,
+  "statusLine": {
+    "type": "command",
+    "command": "{{PYTHON}} -I {{AGY_DIR}}/statusline.py",
+    "enabled": true
+  },
+  "title": {
+    "type": "command",
+    "command": "{{PYTHON}} -I {{AGY_DIR}}/title.py",
+    "enabled": true
+  },
+  "toolPermission": "always-proceed",
+  "$keep": [
+    "trustedWorkspaces"
+  ]
+}

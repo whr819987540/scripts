@@ -1,0 +1,45 @@
+// agy_notify.py 的通道开关（从 ~/.claude/hooks/cc_notify.json 迁移；支持 JSONC）
+// 改完对下一次事件生效，不用重启 Antigravity CLI
+{
+  // 终端响铃 BEL：Windows Terminal 标签页出现小铃铛、任务栏闪烁（profile 的 bellStyle 含 audible 才出声）
+  "bell": true,
+
+  // Windows 弹窗通知，显示机器 / 项目 / 会话
+  "toast": true,
+
+  // 弹窗引擎："toast" = Windows 原生 Toast；"popup" = 自绘轻量无动画弹窗（点击瞬消）
+  "toast_backend": "toast",
+
+  // toast 是否带提示音
+  "toast_sound": false,
+
+  // true = reminder 型 toast：勿扰模式下也弹出，停在屏幕上直到点「知道了」；
+  //        你在该会话里发下一条消息或回答提问后会自动撤掉
+  "toast_persist": true,
+
+  // 一轮用时少于这么多秒就不发「已完成」（设为 0 则每轮都发）
+  "stop_min_seconds": 20,
+
+  // 回合结束时若后台任务仍在运行（fullyIdle=false），过了这么多分钟仍未唤醒则补一条轻提醒；0 = 不提醒
+  "bg_remind_minutes": 30,
+
+  // 通知里显示的机器名；留空 = 用 hostname
+  "machine": "",
+
+  // 经 ntfy 服务推送到手机 / 浏览器 / 其他电脑；topic 为空时关闭
+  // 临时切换：python ~/.gemini/antigravity-cli/hooks/agy_notify.py phone on|off|away|reset|status|test
+  // 也会兼容读取 ~/.claude/state/cc-notify/phone.json（与 ccphone 联动）
+  "ntfy": {
+    "mode": "always",
+    "away_minutes": 5,
+    "server": "https://ntfy.sh",
+    // 仓库是公开的，这里留空；在各台机器的 ~/.gemini/antigravity-cli/hooks/agy_notify.json 里填
+    "topic": "",
+    "token": "",
+    "proxy": "",
+    "priority": 4,
+    "priority_done": 4,
+    "priority_remind": 2,
+    "detail": false,
+  },
+}
