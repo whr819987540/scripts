@@ -42,6 +42,10 @@ Commands:
                 Sync shared Claude Code settings, status line and notify hook to this machine;
                 asks which config dir to update (~/.claude, rec accounts, CLAUDE_CONFIG_DIR)
                 (asks before every change; requires Python 3.8+)
+  agy-sync [--dry-run] [--all] [--source auto|github|gitee] [--config-dir DIR]
+                Sync shared Antigravity CLI (agy) settings, status line, title, guard and
+                notify hooks to ~/.gemini/antigravity-cli (asks before every change;
+                requires Python 3.8+)
   help          Show this help
 
 Environment:
@@ -147,6 +151,10 @@ _scripts_run() {
         container-mem) script_name="container-mem/container_mem.sh" ;;
         claude-sync)
             script_name="claude-sync-settings/sync.py"
+            execution_mode="python"
+            ;;
+        agy-sync)
+            script_name="agy-sync/sync.py"
             execution_mode="python"
             ;;
         help|-h|--help)

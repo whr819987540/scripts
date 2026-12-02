@@ -70,6 +70,12 @@
    source <(curl -fsSL https://gitee.com/hit_whr/scripts/raw/main/run.sh) claude-sync --dry-run
    ```
 
+   把共享的 Antigravity CLI（`agy`）配置同步到本机。入口用 Python 3 执行 `agy-sync/sync.py`，参数原样传入，例如先只看差异：
+
+   ```bash
+   source <(curl -fsSL https://gitee.com/hit_whr/scripts/raw/main/run.sh) agy-sync --dry-run
+   ```
+
    需要修改当前终端环境的 `set-proxy` 和 `unset-proxy` 命令也必须使用 `source`。例如，使用默认地址设置代理：
 
    ```bash

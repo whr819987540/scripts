@@ -24,6 +24,7 @@
 | `network-speed/` | `network-speed` | 监控网卡速度 |
 | `container-mem/` | `container-mem` | 分析容器内存占用 |
 | `claude-sync-settings/` | `claude-sync` | 多机同步 Claude Code 用户级配置、状态栏和通知 hook（含 `hooks/`；原 claude-sync-settings 仓库） |
+| `agy-sync/` | `agy-sync` | 多机同步 Antigravity CLI（`agy`）用户级配置、状态栏、标题、安全与通知 hook（含 `hooks/`） |
 | `python-utils/` | — | Python 日志初始化等工具函数 |
 
 根目录只保留统一入口 `run.sh` 及其文档 `run.md`。
@@ -132,6 +133,14 @@ source <(curl -fsSL https://gitee.com/hit_whr/scripts/raw/main/run.sh) claude-sy
 ```
 
 比对规则和 Windows 下的用法见 [`claude-sync-settings/README.md`](claude-sync-settings/README.md)。
+
+把共享的 Antigravity CLI（`agy`）配置、状态栏、标题、安全与通知 hook 同步到本机 `~/.gemini/antigravity-cli`（每处改动先确认，需要 Python 3.8+；`--dry-run` 只看差异）：
+
+```bash
+source <(curl -fsSL https://gitee.com/hit_whr/scripts/raw/main/run.sh) agy-sync
+```
+
+比对规则和 Windows 下的用法见 [`agy-sync/README.md`](agy-sync/README.md)。
 
 查看所有可用命令：
 
