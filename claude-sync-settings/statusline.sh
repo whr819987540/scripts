@@ -137,7 +137,7 @@ hit_sess = ("%.0f%%" % (hr * 100.0)) if isinstance(hr, (int, float)) else "n/a"
 cost_usd = g(data, "cost.total_cost_usd")
 cost_str = ("$%.2f" % cost_usd) if isinstance(cost_usd, (int, float)) else ""
 
-# Each window -> (used %, reset): reset is local "HH:MM" today, else "周X HH:MM"
+# Each window -> (used %, reset): reset is UTC "HH:MM" today, else "周XHH:MM"
 # (unambiguous inside 7 days). Once resets_at has passed, the figures are from
 # before the reset -- they only refresh with the next response -- so the window
 # shows as reset instead of a stale percentage.
@@ -150,8 +150,8 @@ def window(key):
     at = g(data, "rate_limits.%s.resets_at" % key)
     if not isinstance(at, (int, float)):
         return "%.0f" % used, ""
-    now = datetime.now().astimezone()
-    rt = datetime.fromtimestamp(at, timezone.utc).astimezone()
+    now = datetime.now(timezone.utc)
+    rt = datetime.fromtimestamp(at, timezone.utc)
     if rt <= now:
         return "", "已重置"
     if rt.date() == now.date():
@@ -263,14 +263,11 @@ if hit_sess == "n/a" and order:
 
 # When the latest request ended: its last block (records are written once the
 # response completes) or its error / interrupt record. Taken from the transcript,
-# so a refreshInterval tick leaves it alone. Local time, with the date once it is
-# not today. Converted here, not with `date`: the shell Claude Code spawns can
-# carry a TZ that MSYS cannot resolve, and it then silently reports UTC.
+# so a refreshInterval tick leaves it alone. Always UTC "HH:MM:SS MM-DD".
 req_time, req_flag = "--:--:--", ""
 if last_req:
-    lt = last_req[0].replace(tzinfo=timezone.utc).astimezone()
-    today = lt.date() == datetime.now().astimezone().date()
-    req_time = lt.strftime("%H:%M:%S" if today else "%m-%d %H:%M:%S")
+    ut = last_req[0].replace(tzinfo=timezone.utc)
+    req_time = ut.strftime("%H:%M:%S %m-%d")
     req_flag = last_req[1]
 for s in (model_seg, disp_path, ctx_seg, hit_cur, decode_str, hit_sess, cwd_n, req_time, req_flag,
           cost_str, rl5, rl5_reset, rl7, rl7_reset):

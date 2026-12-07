@@ -1,6 +1,6 @@
 # Claude Code 状态栏安装步骤
 
-`statusline.sh` 从标准输入读取 Claude Code 传入的状态 JSON，输出状态栏（终端太窄时折成两行，第二行超长部分用"…"截断）：模型（effort）、当前路径和 Git 分支、上下文用量、输出速度与缓存命中率、费用和订阅用量、最近一次请求的完成时间。解析 JSON 需要 Python 3，没有 Python 时退回用 `jq` 显示基本字段。
+`statusline.sh` 从标准输入读取 Claude Code 传入的状态 JSON，输出状态栏（终端太窄时折成两行，第二行超长部分用"…"截断）：模型（effort）、当前路径和 Git 分支、上下文用量、输出速度与缓存命中率、费用和订阅用量、最近一次请求的完成时间（所有时间均按 UTC 显示，末尾请求时间格式为 `HH:MM:SS MM-DD`）。解析 JSON 需要 Python 3，没有 Python 时退回用 `jq` 显示基本字段。
 
 通常由 [`sync.py`](sync.md) 一并同步，下面是手动安装的步骤。
 

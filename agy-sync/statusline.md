@@ -1,6 +1,6 @@
 # Antigravity CLI 状态栏安装步骤
 
-`statusline.py` 从标准输入读取 Antigravity CLI 传入的会话状态 JSON，输出带颜色的状态栏（终端较窄时自动折成两行并截断）：当前模式、模型与思考强度、目录与 Git 分支、上下文用量、输出速度、缓存命中率、累计 token 与估算费用、5h/7d 配额以及最近一次请求时间。只用 Python 3 标准库。
+`statusline.py` 从标准输入读取 Antigravity CLI 传入的会话状态 JSON，输出带颜色的状态栏（终端较窄时自动折成两行并截断）：当前模式、模型与思考强度、目录与 Git 分支、上下文用量、输出速度、缓存命中率、累计 token 与估算费用、5h/7d 配额以及最近一次请求时间（所有时间均按 UTC 显示，末尾请求时间格式为 `HH:MM:SS MM-DD`）。只用 Python 3 标准库。
 
 通常由 [`sync.py`](sync.md) 一并同步，下面是手动安装与测试步骤。
 

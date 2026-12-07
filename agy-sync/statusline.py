@@ -386,8 +386,7 @@ def mine_transcript(transcript, fallback_model=""):
 
     if last_ts is not None:
         ut = last_ts.astimezone(timezone.utc)
-        today = datetime.now(timezone.utc).date()
-        res["req_time"] = ut.strftime("%H:%M:%S" if ut.date() == today else "%m-%d %H:%M:%S")
+        res["req_time"] = ut.strftime("%H:%M:%S %m-%d")
 
     res["req_flag"] = req_flag
     res["last_hit_cur"] = last_hit_cur
