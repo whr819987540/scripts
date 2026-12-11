@@ -36,3 +36,24 @@
    ```powershell
    Get-Content "$env:USERPROFILE\.claude\state\cc-notify\cc_notify.log" -Tail 20
    ```
+
+## 关闭原生 Toast 动画（与常见复发原因）
+
+Windows 原生 Toast XML 没有动画开关，滑入/滑出动画由 `ShellExperienceHost` 读取 `UISettings.AnimationsEnabled`（绑定 `SPI_GETCLIENTAREAANIMATION`，即 `HKCU\Control Panel\Desktop\UserPreferencesMask` 第 5 字节 `0x02` 位）。
+
+- **不要通过「设置 → 辅助功能 → 视觉效果 → 动画效果」操作**：关闭总开关会连带把窗口最小化（`MinAnimate`）等 6 个传统动画一起关掉；反之，只关 `ClientAreaAnimation` 后该总开关也会显示为“关闭”，若之后误把它点回“开启”，会一次性把全部动画位还原，导致 Toast 动画复发。
+- **只关闭 `ClientAreaAnimation`**（保留 `MinAnimate=1`、任务栏等传统动画）：
+
+  ```powershell
+  Add-Type 'using System; using System.Runtime.InteropServices; public class S { [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a, uint b, IntPtr c, uint d); }'
+  [S]::SystemParametersInfo(0x1043, 0, [IntPtr]::Zero, 0x03)
+  ```
+
+- **验证生效**（输出应为 `False`）：
+
+  ```powershell
+  [void][Windows.UI.ViewManagement.UISettings, Windows.UI.ViewManagement, ContentType = WindowsRuntime]
+  (New-Object Windows.UI.ViewManagement.UISettings).AnimationsEnabled
+  ```
+
+- 如需完全不改动任何系统动画，可将 `cc_notify.json` 中的 `"toast_backend"` 改为 `"popup"`。

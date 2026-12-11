@@ -8,6 +8,9 @@
   "toast": true,
 
   // 弹窗引擎："toast" = Windows 原生 Toast；"popup" = 自绘轻量无动画弹窗（点击瞬消）
+  // 原生 Toast 动画由系统 SPI_GETCLIENTAREAANIMATION（UISettings.AnimationsEnabled）控制；
+  // 仅关闭 ClientAreaAnimation 时，Windows「设置 → 辅助功能 → 视觉效果 → 动画效果」会显示为关闭，
+  // 切勿将其点回开启，否则会连带重新启用 Toast 动画（详见同目录 agy_notify_toast.ps1 顶部说明）。
   "toast_backend": "toast",
 
   // toast 是否带提示音

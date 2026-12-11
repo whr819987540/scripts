@@ -1,6 +1,18 @@
-# agy_notify.py 的 toast 子进程。用 Windows PowerShell 5.1 自带的 WinRT 弹通知，不依赖 BurntToast。
+﻿# agy_notify.py 的 toast 子进程。用 Windows PowerShell 5.1 自带的 WinRT 弹通知，不依赖 BurntToast。
 # 参数是 base64(UTF-8 JSON) {title, lines[], tag, sound, persist}，失败只写日志。
 # 通知以独立身份 "Antigravity CLI"（AUMID Antigravity.Notify）发出。
+#
+# 【排障笔记：原生 Toast 动画复发原因与仅关 ClientAreaAnimation 做法】
+# - WinRT Toast XML 无动画开关，滑入/滑出动画由 ShellExperienceHost 读取 UISettings.AnimationsEnabled，
+#   该值绑定 SPI_GETCLIENTAREAANIMATION（HKCU\Control Panel\Desktop\UserPreferencesMask 第 5 字节 0x02 位）。
+# - 切勿在 Windows「设置 → 辅助功能 → 视觉效果」里开关「动画效果」总开关：
+#     * 关总开关会一并把 MinAnimate（窗口最小化动画）等 6 个传统动画位清零；
+#     * 仅关 ClientAreaAnimation 后，该总开关也会显示为“关闭”，若误点回“开启”，会一次性还原全部动画位，
+#       导致 Toast 动画重新出现。
+# - 只关闭 ClientAreaAnimation（保留 MinAnimate=1、TaskbarAnimations=1 及其他传统动画），在 PowerShell 执行：
+#     Add-Type 'using System; using System.Runtime.InteropServices; public class S { [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a, uint b, IntPtr c, uint d); }'
+#     [S]::SystemParametersInfo(0x1043, 0, [IntPtr]::Zero, 0x03)   # 0x1043 = SPI_SETCLIENTAREAANIMATION
+# - 如需完全不动系统任何动画，可将 agy_notify.json 中 "toast_backend" 改为 "popup"（自绘无动画弹窗）。
 
 param([Parameter(Mandatory = $true)][string]$Payload)
 

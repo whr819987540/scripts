@@ -5,6 +5,18 @@
 # 通知以独立身份 "Claude Code"（AUMID ClaudeCode.Notify，只写 HKCU 注册表，不需要快捷方式）发出，
 # 在 设置 → 系统 → 通知 里有自己的开关，可以单独加进勿扰的优先通知名单。
 # persist 用 reminder 场景：开着勿扰也会弹出，并停在屏幕上直到点"知道了"；普通 toast 在勿扰下只进通知中心。
+#
+# 【排障笔记：原生 Toast 动画复发原因与仅关 ClientAreaAnimation 做法】
+# - WinRT Toast XML 无动画开关，滑入/滑出动画由 ShellExperienceHost 读取 UISettings.AnimationsEnabled，
+#   该值绑定 SPI_GETCLIENTAREAANIMATION（HKCU\Control Panel\Desktop\UserPreferencesMask 第 5 字节 0x02 位）。
+# - 切勿在 Windows「设置 → 辅助功能 → 视觉效果」里开关「动画效果」总开关：
+#     * 关总开关会一并把 MinAnimate（窗口最小化动画）等 6 个传统动画位清零；
+#     * 仅关 ClientAreaAnimation 后，该总开关也会显示为“关闭”，若误点回“开启”，会一次性还原全部动画位，
+#       导致 Toast 动画重新出现。
+# - 只关闭 ClientAreaAnimation（保留 MinAnimate=1、TaskbarAnimations=1 及其他传统动画），在 PowerShell 执行：
+#     Add-Type 'using System; using System.Runtime.InteropServices; public class S { [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a, uint b, IntPtr c, uint d); }'
+#     [S]::SystemParametersInfo(0x1043, 0, [IntPtr]::Zero, 0x03)   # 0x1043 = SPI_SETCLIENTAREAANIMATION
+# - 如需完全不动系统任何动画，可将 cc_notify.json 中 "toast_backend" 改为 "popup"（自绘无动画弹窗）。
 
 param([Parameter(Mandatory = $true)][string]$Payload)
 
