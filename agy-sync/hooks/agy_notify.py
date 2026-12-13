@@ -9,11 +9,13 @@ import json
 import os
 import re
 import socket
+import sqlite3
 import subprocess
 import sys
 import time
 import urllib.parse
 import urllib.request
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONFIG_PATH = os.path.join(HERE, "agy_notify.json")
@@ -172,6 +174,92 @@ def fmt_duration(sec):
     if sec < 3600:
         return f"{sec // 60}m{sec % 60:02d}s"
     return f"{sec // 3600}h{sec % 3600 // 60:02d}m"
+
+
+def profile_dirs_from_payload(transcript="", artifact_dir=""):
+    """Locate candidate Antigravity profile directories containing conversation_summaries.db."""
+    dirs = []
+    seen = set()
+
+    def add(path_str):
+        if not path_str:
+            return
+        norm = os.path.normpath(str(path_str))
+        if norm not in seen:
+            seen.add(norm)
+            dirs.append(norm)
+
+    for raw in (transcript, artifact_dir):
+        if not raw:
+            continue
+        cur = os.path.normpath(str(raw))
+        while cur:
+            parent = os.path.dirname(cur)
+            if os.path.basename(cur).lower() == "brain" and parent and parent != cur:
+                add(parent)
+                break
+            if not parent or parent == cur:
+                break
+            cur = parent
+
+    add(os.path.dirname(HERE))
+    return dirs
+
+
+def is_child_conversation(sid, transcript="", artifact_dir=""):
+    """Return True if sid is a child conversation (subagent / swarm worker) in conversation_summaries.db."""
+    if not sid or sid == "unknown":
+        return False
+    for pdir in profile_dirs_from_payload(transcript, artifact_dir):
+        db_path = os.path.join(pdir, "conversation_summaries.db")
+        if not os.path.isfile(db_path):
+            continue
+        conn = None
+        try:
+            uri = Path(db_path).resolve().as_uri() + "?mode=ro"
+            conn = sqlite3.connect(uri, uri=True, timeout=0.5)
+            row = conn.execute(
+                "SELECT parent_conversation_id, nesting_depth "
+                "FROM conversation_summaries WHERE conversation_id = ? LIMIT 1",
+                (sid,),
+            ).fetchone()
+            if row is not None:
+                parent_id, depth = row
+                if str(parent_id or "").strip():
+                    return True
+                try:
+                    if int(depth or 0) > 0:
+                        return True
+                except (TypeError, ValueError):
+                    pass
+                try:
+                    prow = conn.execute(
+                        "SELECT parent_id FROM conversation_parents WHERE conversation_id = ? LIMIT 1",
+                        (sid,),
+                    ).fetchone()
+                    if prow is not None and str(prow[0] or "").strip():
+                        return True
+                except sqlite3.Error:
+                    pass
+                return False
+            try:
+                prow = conn.execute(
+                    "SELECT parent_id FROM conversation_parents WHERE conversation_id = ? LIMIT 1",
+                    (sid,),
+                ).fetchone()
+                if prow is not None and str(prow[0] or "").strip():
+                    return True
+            except sqlite3.Error:
+                pass
+        except (sqlite3.Error, OSError, ValueError):
+            continue
+        finally:
+            if conn is not None:
+                try:
+                    conn.close()
+                except sqlite3.Error:
+                    pass
+    return False
 
 
 def last_reply_from_transcript(transcript):
@@ -488,6 +576,7 @@ def handle_hook():
     sid = str(p.get("conversationId") or p.get("session_id") or "unknown")
     cwd = p.get("cwd") or ((p.get("workspacePaths") or [""])[0])
     transcript = p.get("transcriptPath") or p.get("transcript_path") or ""
+    artifact_dir = p.get("artifactDirectoryPath") or p.get("artifact_directory_path") or ""
     now = time.time()
 
     if os.path.exists(DEBUG_FLAG):
@@ -497,6 +586,12 @@ def handle_hook():
     if event == "SessionStart":
         cleanup_stale(now)
         emit({})
+        return
+
+    if is_child_conversation(sid, transcript, artifact_dir):
+        if os.path.exists(DEBUG_FLAG):
+            log(f"skip child {event} {sid[:8]}")
+        emit({"decision": "allow"} if event == "PreToolUse" else {})
         return
 
     loaded = load_state(sid)
