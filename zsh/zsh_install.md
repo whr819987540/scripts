@@ -126,16 +126,23 @@
    unsetopt SHARE_HISTORY INC_APPEND_HISTORY INC_APPEND_HISTORY_TIME
    ```
 
-5. 在配置块末尾清理终端的残留状态。tmux、vim 等全屏程序没有正常退出时（例如 SSH 断线），终端可能留在两种状态里：
-   - 鼠标上报仍开着：移动或点击鼠标会在提示符里打出转义序列。
+5. 在配置块末尾清理终端的残留状态。agy、tmux、vim 等全屏/TUI 程序没有正常退出时（例如 SSH 断线或磁盘满导致进程硬退出），终端可能留在几种残留状态里：
+   - 鼠标/焦点上报仍开着或光标被隐藏：移动或点击鼠标会在提示符里打出转义序列（如 `35;x;yM`）。
    - 仍在备用屏幕（alternate screen）：备用屏幕没有 scrollback，终端会把滚轮转成上下方向键，滚轮于是翻的是历史命令而不是输出。
 
-   `\e[?1049l` 在已经处于普通屏幕时也会把光标恢复到上次保存的位置，提示符会跳行，所以前后用 `\e7`/`\e8` 保存并恢复光标，正常登录时光标不动。只在交互式 shell 且标准输出是终端时执行，`zsh -i -c ... | ...` 这类管道不受影响：
+   通过 `add-zsh-hook precmd` 注册钩子后，不仅新开 shell 时会清理一次，在**已有 shell 内**运行的 TUI 崩溃退回提示符时也会立即关闭鼠标/焦点上报并恢复光标显示（保留上一条命令的 `$?` 退出码）。`\e[?1049l` 在已经处于普通屏幕时也会把光标恢复到上次保存的位置，因此仅在 shell 启动时前后用 `\e7`/`\e8` 包裹执行一次。只在交互式 shell 且标准输出是终端时执行，`zsh -i -c ... | ...` 这类管道不受影响：
 
    ```zsh
    if [[ $- == *i* && -t 1 ]]; then
-       printf '\e[?1000l\e[?1002l\e[?1003l\e[?1005l\e[?1006l\e[?1015l'
+       _scripts_reset_terminal_modes() {
+           local rc=$?
+           [[ -t 1 ]] && printf '\e[?1000l\e[?1002l\e[?1003l\e[?1004l\e[?1005l\e[?1006l\e[?1015l\e[?25h'
+           return $rc
+       }
+       _scripts_reset_terminal_modes
        printf '\e7\e[?1049l\e8'
+       autoload -Uz add-zsh-hook
+       add-zsh-hook precmd _scripts_reset_terminal_modes
    fi
    ```
 
